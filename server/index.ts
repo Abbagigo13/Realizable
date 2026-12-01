@@ -1,0 +1,158 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { UpstreamError } from './coingecko'
+import { getExamples } from './example'
+import { getPortfolio } from './portfolio'
+import { getTokenReport } from './token'
+import { openStream } from './stream'
+import { SwapError, buildOrder, executeOrder } from './swap'
+import { PlanError, planUnwind } from './unwind'
+
+const PORT = Number(process.env.PORT ?? 3001)
+const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+const MAX_BODY_BYTES = 12_000
+const SWAP_LIMIT_PER_MINUTE = 20
+const swapHits = new Map<string, number[]>()
+
+// A small per-client limit on swap routes, so the server cannot be used as a free relay.
+function swapAllowed(req: IncomingMessage): boolean {
+  const client = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'unknown').split(',')[0].trim()
+  const now = Date.now()
+  const recent = (swapHits.get(client) ?? []).filter((t) => now - t < 60_000)
+  recent.push(now)
+  swapHits.set(client, recent)
+  return recent.length <= SWAP_LIMIT_PER_MINUTE
+}
+
+function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers })
+  res.end(JSON.stringify(body))
+}
+
+function fail(res: ServerResponse, error: unknown) {
+  if (error instanceof UpstreamError) {
+    if (error.status === 429) {
+      const headers: Record<string, string> = error.retryAfterSeconds ? { 'retry-after': String(error.retryAfterSeconds) } : {}
+      return send(res, 429, { error: error.message }, headers)
+    }
+    // Coingecko answers 400 or 404 for an address it does not know.
+    if (error.status === 400 || error.status === 404) return send(res, 404, { error: 'No data was found for this address.' })
+    if (error.status === 401 || error.status === 403) return send(res, 502, { error: 'The data provider rejected the server key.' })
+    return send(res, error.status >= 500 ? 502 : error.status, { error: error.message })
+  }
+  if (error instanceof PlanError) return send(res, 422, { error: error.message })
+  if (error instanceof SwapError) return send(res, error.status, { error: error.message, code: error.code ?? null })
+  console.error('Unexpected error', error instanceof Error ? error.message : 'unknown')
+  return send(res, 500, { error: 'Unexpected server error.' })
+}
+
+function readJson(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const parts: Buffer[] = []
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size > MAX_BODY_BYTES) {
+        reject(new Error('too large'))
+        req.destroy()
+        return
+      }
+      parts.push(chunk)
+    })
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(parts).toString('utf8')) as unknown)
+      } catch {
+        reject(new Error('invalid json'))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+const positive = (value: unknown, max: number): number | null => {
+  const n = typeof value === 'string' ? Number(value) : typeof value === 'number' ? value : NaN
+  return Number.isFinite(n) && n > 0 && n <= max ? n : null
+}
+
+async function route(req: IncomingMessage, res: ServerResponse) {
+  const url = new URL(req.url ?? '/', 'http://localhost')
+  const parts = url.pathname.split('/').filter(Boolean)
+
+  if (req.method === 'GET' && parts[0] === 'health') return send(res, 200, { ok: true, keyConfigured: Boolean(process.env.COINGECKO_API_KEY) })
+
+  if (req.method === 'GET' && parts[0] === 'stream' && parts.length === 1) {
+    const mints = (url.searchParams.get('mints') ?? '').split(',').filter(Boolean)
+    if (mints.length === 0 || !mints.every((m) => ADDRESS.test(m))) return send(res, 400, { error: 'Provide up to 5 valid token addresses in mints.' })
+    return openStream(req, res, mints)
+  }
+
+  if (req.method === 'GET' && parts[0] === 'example' && parts.length === 1) return send(res, 200, await getExamples())
+
+  if (parts[0] === 'swap' && !swapAllowed(req)) return send(res, 429, { error: 'Too many swap requests. Try again in a minute.' }, { 'retry-after': '60' })
+
+  if (req.method === 'GET' && parts[0] === 'swap' && parts[1] === 'order' && parts.length === 2) {
+    const mint = url.searchParams.get('mint') ?? ''
+    const taker = url.searchParams.get('taker') ?? ''
+    const sizeUsd = positive(url.searchParams.get('sizeUsd'), 1e9)
+    if (!ADDRESS.test(mint) || !ADDRESS.test(taker) || sizeUsd === null) {
+      return send(res, 400, { error: 'Provide mint, taker and sizeUsd.' })
+    }
+    return send(res, 200, await buildOrder(mint, taker, sizeUsd))
+  }
+
+  if (req.method === 'POST' && parts[0] === 'swap' && parts[1] === 'execute' && parts.length === 2) {
+    let body: unknown
+    try {
+      body = await readJson(req)
+    } catch {
+      return send(res, 400, { error: 'Send a JSON body with signedTransaction and requestId.' })
+    }
+    const input = (body ?? {}) as Record<string, unknown>
+    const signed = typeof input.signedTransaction === 'string' ? input.signedTransaction : ''
+    const requestId = typeof input.requestId === 'string' ? input.requestId : ''
+    if (!/^[A-Za-z0-9+/=]{100,8000}$/.test(signed) || !/^[\w-]{8,100}$/.test(requestId)) {
+      return send(res, 400, { error: 'Invalid signedTransaction or requestId.' })
+    }
+    return send(res, 200, await executeOrder(signed, requestId))
+  }
+
+  if (req.method === 'GET' && parts[0] === 'portfolio' && parts.length === 2) {
+    if (!ADDRESS.test(parts[1])) return send(res, 400, { error: 'Not a valid Solana address.' })
+    return send(res, 200, await getPortfolio(parts[1]))
+  }
+
+  if (req.method === 'GET' && parts[0] === 'token' && parts.length === 2) {
+    if (!ADDRESS.test(parts[1])) return send(res, 400, { error: 'Not a valid token address.' })
+    const sizeParam = url.searchParams.get('sizeUsd')
+    const limitParam = url.searchParams.get('limitPct')
+    const size = sizeParam === null ? null : positive(sizeParam, 1e12)
+    const limit = limitParam === null ? undefined : (positive(limitParam, 50) ?? undefined)
+    if (sizeParam !== null && size === null) return send(res, 400, { error: 'sizeUsd must be a positive number.' })
+    return send(res, 200, await getTokenReport(parts[1], size, limit))
+  }
+
+  if (req.method === 'POST' && parts[0] === 'unwind' && parts.length === 1) {
+    let body: unknown
+    try {
+      body = await readJson(req)
+    } catch {
+      return send(res, 400, { error: 'Send a small JSON body.' })
+    }
+    const input = (body ?? {}) as Record<string, unknown>
+    const mint = typeof input.mint === 'string' ? input.mint : ''
+    const sizeUsd = positive(input.sizeUsd, 1e12)
+    const maxImpactPct = positive(input.maxImpactPct, 50)
+    if (!ADDRESS.test(mint) || sizeUsd === null || maxImpactPct === null) {
+      return send(res, 400, { error: 'Provide mint, sizeUsd and maxImpactPct (between 0 and 50).' })
+    }
+    return send(res, 200, await planUnwind(mint, sizeUsd, maxImpactPct))
+  }
+
+  return send(res, 404, { error: 'Not found.' })
+}
+
+createServer((req, res) => {
+  route(req, res).catch((error: unknown) => fail(res, error))
+}).listen(PORT, () => {
+  console.log(`Realizable server listening on :${PORT}`)
+})
