@@ -67,7 +67,7 @@ bun run server         # API on http://localhost:3001
 bun run dev            # app on http://localhost:5173
 ```
 
-Full steps, including deployment, are in [docs/setup.md](docs/setup.md).
+Full steps are in [docs/setup.md](docs/setup.md). To put it online, see [docs/deployment.md](docs/deployment.md), which walks through the website on Vercel and the API on Render, and also covers running everything on one machine.
 
 ### Environment variables
 
@@ -75,6 +75,8 @@ Full steps, including deployment, are in [docs/setup.md](docs/setup.md).
 | --- | --- | --- |
 | `COINGECKO_API_KEY` | Yes | Coingecko API key. Read by the server only. Never prefix with `VITE_`. |
 | `JUPITER_API_KEY` | No | Raises Jupiter swap and scheduling limits. Server only. |
+| `ALLOWED_ORIGINS` | Only if the site and API are on different hosts | The sites allowed to call the API, comma separated. Server only. |
+| `VITE_API_URL` | Only if the site and API are on different hosts | The API's public address, set when the site is built. |
 | `PORT` | No | API server port. Defaults to 3001. |
 
 ### Scripts
@@ -82,7 +84,9 @@ Full steps, including deployment, are in [docs/setup.md](docs/setup.md).
 | Script | What it does |
 | --- | --- |
 | `bun run dev` | Start the app |
-| `bun run server` | Start the API server |
+| `bun run server` | Start the API server (development) |
+| `bun run build` | Build the site into `dist/` |
+| `bun run start` | Production: serve the built site and the API on one port |
 | `bun run check` | Lint and typecheck |
 | `bun run test` | Run the unit tests |
 
@@ -97,7 +101,8 @@ Full steps, including deployment, are in [docs/setup.md](docs/setup.md).
 
 | File | What it covers |
 | --- | --- |
-| [docs/setup.md](docs/setup.md) | Install, environment, run, deploy |
+| [docs/setup.md](docs/setup.md) | Install, environment, run |
+| [docs/deployment.md](docs/deployment.md) | Hosting: requirements, Docker, Hugging Face, limits before going public |
 | [docs/architecture.md](docs/architecture.md) | System design, data flows, the price impact model |
 | [docs/implementation.md](docs/implementation.md) | A tour of the code and its rules |
 | [docs/api.md](docs/api.md) | Every server route and upstream call |

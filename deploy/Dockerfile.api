@@ -1,0 +1,14 @@
+# The API only, for hosts that run it apart from the site (for example Render, with the site on Vercel).
+# It needs no install step: the server uses only built in modules, and Bun runs TypeScript directly.
+# Build:  docker build -f deploy/Dockerfile.api -t realizable-api .
+# Run:    docker run -p 10000:10000 -e COINGECKO_API_KEY=... -e ALLOWED_ORIGINS=https://your-site.vercel.app realizable-api
+FROM oven/bun:1-slim
+WORKDIR /app
+
+COPY server ./server
+COPY shared ./shared
+
+ENV PORT=10000
+EXPOSE 10000
+USER bun
+CMD ["bun", "run", "server/index.ts"]

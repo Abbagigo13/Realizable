@@ -1,0 +1,16 @@
+# Render Blueprint: the API only. The site goes on Vercel (see docs/deployment.md).
+services:
+  - type: web
+    name: realizable-api
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile.api
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: COINGECKO_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: JUPITER_API_KEY
+        sync: false

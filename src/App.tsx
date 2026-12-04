@@ -8,6 +8,7 @@ import Wallet from '@/pages/Wallet'
 import Token from '@/pages/Token'
 import Docs from '@/pages/Docs'
 import { TabBar } from '@/components/app/TabBar'
+import { warmUp } from '@/lib/api'
 import { SolanaWalletProvider } from '@/lib/wallet'
 
 function ScrollManager() {
@@ -23,6 +24,10 @@ function ScrollManager() {
 }
 
 export default function App() {
+  useEffect(() => {
+    warmUp()
+  }, [])
+
   return (
     <MotionConfig reducedMotion="user">
     <SolanaWalletProvider>

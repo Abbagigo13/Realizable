@@ -25,6 +25,8 @@ Open `.env` and set your key. Never commit this file. It is already in `.gitigno
 | `COINGECKO_API_KEY` | Yes | Calls Coingecko API from the server. Never prefix with `VITE_`, or the build would ship it to browsers. |
 | `JUPITER_API_KEY` | No | Raises Jupiter Swap API limits. Server only. |
 | `PORT` | No | Port for the API server. Defaults to `3001`. |
+| `ALLOWED_ORIGINS` | Only with separate hosts | Sites allowed to call the API, comma separated. Server only. See [deployment.md](./deployment.md). |
+| `VITE_API_URL` | Only with separate hosts | The API's public address, read when the site is built. A public value, not a secret. |
 
 The server reads these through `process.env`. Bun loads `.env` on its own.
 
@@ -70,12 +72,7 @@ The project was built in Arc Studio. The preview shows the app, and both process
 
 ## Deploying
 
-The app needs a host that can run a Node-compatible server, because the API keeps your keys. A static host alone will not work.
-
-1. Build the frontend with `bunx vite build`.
-2. Run `server/index.ts` with Bun on your host, with the environment variables set there.
-3. Serve the built files and send every path that is not a file to `index.html`, so links like `/app/wallet/<address>` work on reload.
-4. Route `/api/*` to the server and strip the `/api` prefix, as the Vite proxy does in development. Do not buffer responses on `/api/stream`, because it is a live event stream.
+Run `bun run build`, then `bun run start`. One process serves the built site and the API on `$PORT`, with every API route under `/api`. Hosting options, the Docker image, Hugging Face notes and what to do before making it public are in [deployment.md](./deployment.md).
 
 The server keeps its cache and rate limit counters in memory, so run a single instance, or accept that each instance has its own cache.
 

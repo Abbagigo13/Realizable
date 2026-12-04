@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { API_BASE } from '@/lib/api'
 import { checkLiquidity, type AlertMemory, type LiquidityAlert, type Tick } from '@/lib/live'
 
 export type LiveStatus = 'off' | 'connecting' | 'live' | 'reconnecting' | 'ended' | 'unavailable'
@@ -33,7 +34,7 @@ export function useLiveWatch({ mints, symbols, enabled, session = 0 }: Options) 
   useEffect(() => {
     if (!enabled || key === '') return
     memory.current = {}
-    const source = new EventSource(`/api/stream?mints=${encodeURIComponent(key)}`)
+    const source = new EventSource(`${API_BASE}/stream?mints=${encodeURIComponent(key)}`)
 
     source.addEventListener('status', (event) => {
       const data = JSON.parse((event as MessageEvent<string>).data) as { state: LiveStatus; maxSeconds?: number }

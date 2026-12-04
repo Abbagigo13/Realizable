@@ -1,11 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { UpstreamError } from './coingecko'
+import { matchOrigin, parseOrigins } from './cors'
 import { getExamples } from './example'
 import { getPortfolio } from './portfolio'
 import { getTokenReport } from './token'
 import { getJupiterQuote } from './quote'
 import { getStockComparison } from './stockCompare'
 import { searchTokens } from './search'
+import { serveStatic, staticEnabled } from './static'
 import { openStream } from './stream'
 import { handleSchedule } from './schedule'
 import { SwapError, buildOrder, executeOrder } from './swap'
@@ -16,11 +18,27 @@ const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const MAX_BODY_BYTES = 12_000
 const SWAP_LIMIT_PER_MINUTE = 20
 const SCHEDULE_LIMIT_PER_MINUTE = 60
+const ORIGINS = parseOrigins(process.env.ALLOWED_ORIGINS)
+const API_LIMIT_PER_MINUTE = 120
+const MAX_STREAMS_PER_CLIENT = 3
 const swapHits = new Map<string, number[]>()
+const streamsOpen = new Map<string, number>()
+
+// Forget old request times so the map cannot grow without limit.
+setInterval(() => {
+  const cutoff = Date.now() - 60_000
+  for (const [key, times] of swapHits) {
+    if (times.every((t) => t < cutoff)) swapHits.delete(key)
+  }
+}, 5 * 60_000).unref()
+
+function clientOf(req: IncomingMessage): string {
+  return String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'unknown').split(',')[0].trim()
+}
 
 // A small per-client limit on swap routes, so the server cannot be used as a free relay.
 function swapAllowed(req: IncomingMessage, bucket = 'swap', limit = SWAP_LIMIT_PER_MINUTE): boolean {
-  const client = `${bucket}:${String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'unknown').split(',')[0].trim()}`
+  const client = `${bucket}:${clientOf(req)}`
   const now = Date.now()
   const recent = (swapHits.get(client) ?? []).filter((t) => now - t < 60_000)
   recent.push(now)
@@ -81,13 +99,49 @@ const positive = (value: unknown, max: number): number | null => {
 
 async function route(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://localhost')
-  const parts = url.pathname.split('/').filter(Boolean)
+
+  // In production this process also serves the built site. The site calls the API under /api.
+  const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/')
+  if (staticEnabled && !isApi) return serveStatic(req, res, url.pathname)
+  const path = isApi ? url.pathname.slice(4) : url.pathname
+  const parts = path.split('/').filter(Boolean)
+
+  // Cross origin calls from a site hosted elsewhere. Only origins named in ALLOWED_ORIGINS get CORS headers.
+  const origin = matchOrigin(req.headers.origin, ORIGINS)
+  if (origin) {
+    res.setHeader('access-control-allow-origin', origin)
+    res.setHeader('access-control-expose-headers', 'retry-after')
+    res.setHeader('vary', 'Origin')
+  }
+  if (req.method === 'OPTIONS') {
+    if (!origin) return send(res, 403, { error: 'This origin is not allowed.' })
+    res.writeHead(204, {
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-headers': 'content-type, authorization',
+      'access-control-max-age': '86400',
+    })
+    return void res.end()
+  }
+
+  // Every API route is rate limited per client, because each call can spend Coingecko API credits.
+  if (parts[0] !== 'health' && !swapAllowed(req, 'api', API_LIMIT_PER_MINUTE)) {
+    return send(res, 429, { error: 'Too many requests. Try again in a minute.' }, { 'retry-after': '60' })
+  }
 
   if (req.method === 'GET' && parts[0] === 'health') return send(res, 200, { ok: true, keyConfigured: Boolean(process.env.COINGECKO_API_KEY) })
 
   if (req.method === 'GET' && parts[0] === 'stream' && parts.length === 1) {
     const mints = (url.searchParams.get('mints') ?? '').split(',').filter(Boolean)
     if (mints.length === 0 || !mints.every((m) => ADDRESS.test(m))) return send(res, 400, { error: 'Provide up to 5 valid token addresses in mints.' })
+    const client = clientOf(req)
+    const open = streamsOpen.get(client) ?? 0
+    if (open >= MAX_STREAMS_PER_CLIENT) return send(res, 429, { error: 'Too many live watches are open from this connection.' }, { 'retry-after': '30' })
+    streamsOpen.set(client, open + 1)
+    res.on('close', () => {
+      const left = (streamsOpen.get(client) ?? 1) - 1
+      if (left <= 0) streamsOpen.delete(client)
+      else streamsOpen.set(client, left)
+    })
     return openStream(req, res, mints)
   }
 
@@ -196,5 +250,5 @@ async function route(req: IncomingMessage, res: ServerResponse) {
 createServer((req, res) => {
   route(req, res).catch((error: unknown) => fail(res, error))
 }).listen(PORT, () => {
-  console.log(`Realizable server listening on :${PORT}`)
+  console.log(`Realizable server listening on :${PORT}${staticEnabled ? ' (serving the built site)' : ''}`)
 })

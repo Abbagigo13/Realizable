@@ -11,11 +11,23 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Where the API lives. Empty means the same host as the site (the default, and what the development proxy expects).
+ * When the site and the API are on different hosts, set VITE_API_URL to the API's address at build time.
+ */
+export const API_BASE = `${(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')}/api`
+
+/** Wake a sleeping API (some free hosts pause idle servers) while the visitor is still reading the page. */
+export function warmUp(): void {
+  if (!import.meta.env.VITE_API_URL) return
+  void fetch(`${API_BASE}/health`, { cache: 'no-store' }).catch(() => undefined)
+}
+
 /** Call the Realizable server. Maps every failure to an ApiError the screens can explain. */
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`/api${path}`, init)
+    response = await fetch(`${API_BASE}${path}`, init)
   } catch {
     throw new ApiError('unreachable', 'Could not reach the Realizable server.')
   }

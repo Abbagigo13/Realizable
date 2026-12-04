@@ -70,6 +70,7 @@ A scheduled sale is different from a single swap, and the difference is custody.
 ## Server hardening
 
 - **Input validation.** Addresses must match a base58 pattern. Numbers must be positive and below a maximum. The signed transaction must match a base64 pattern of bounded length. Request bodies are capped at 12,000 bytes.
+- **Cross origin access.** The API sends CORS headers only to origins listed in `ALLOWED_ORIGINS`, matched exactly, with one optional wildcard for a whole domain. With the list empty, only the same site can call it. This protects visitors' browsers, not the API: anyone can still call it directly, which is why the rate limits exist.
 - **Rate limiting.** Swap and quote routes allow 20 requests a minute per client, and schedule routes 60. The Coingecko client runs four calls at a time and passes `429` responses on with `retry-after`.
 - **Live stream limits.** 5 tokens per browser, 10 minutes per session, and one shared upstream connection, so one visitor cannot multiply API cost.
 - **Error handling.** Unexpected errors return a generic message and log only the message text.
