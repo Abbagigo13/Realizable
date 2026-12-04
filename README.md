@@ -4,8 +4,6 @@
 
 Realizable shows what a Solana wallet's tokens are worth on paper next to what you could really get if you sold them, using live pool liquidity from Coingecko API. It then helps you size a safe sale, plan a large exit in pieces, and sell to USDC from your own wallet.
 
-Built with [Arc Studio](https://studio.arc.io)
-
 Data by Coingecko API. An entry to the Long Tail hackathon, Trading & Financial Markets track.
 
 ## Why we built it
