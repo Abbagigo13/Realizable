@@ -3,6 +3,7 @@ import { MotionConfig } from 'framer-motion'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Landing from '@/pages/Landing'
 import AppHome from '@/pages/AppHome'
+import Treasury from '@/pages/Treasury'
 import Wallet from '@/pages/Wallet'
 import Token from '@/pages/Token'
 import Docs from '@/pages/Docs'
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/docs" element={<Docs />} />
         <Route path="/docs/:slug" element={<Docs />} />
         <Route path="/app" element={<AppHome />} />
+        <Route path="/app/treasury" element={<Treasury />} />
         <Route path="/app/wallet/:address" element={<Wallet />} />
         <Route path="/app/token/:mint" element={<Token />} />
         <Route path="*" element={<Navigate to="/" replace />} />

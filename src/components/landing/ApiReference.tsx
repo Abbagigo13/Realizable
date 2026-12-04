@@ -159,6 +159,63 @@ data: {
 event: end
 data: { "reason": "time_limit" }`,
   },
+  {
+    id: 'quote',
+    method: 'GET',
+    path: '/api/quote?mint=&sizeUsd=',
+    summary: 'A real route quote for selling one size of a token into USDC. No wallet needed. Spaced out to respect Jupiter limits.',
+    request: `curl "$APP_URL/api/quote?mint=<mint>&sizeUsd=<number>"`,
+    response: `{
+  "mint": "string",
+  "sizeUsd": "number",
+  "outputUsdc": "number",
+  "priceImpactPct": "number | null",
+  "router": "string | null",
+  "feeBps": "number | null"
+}`,
+  },
+  {
+    id: 'search',
+    method: 'GET',
+    path: '/api/search?q=',
+    summary: 'Find Solana tokens by name or symbol, most liquid first.',
+    request: `curl "$APP_URL/api/search?q=<text>"`,
+    response: `{
+  "query": "string",
+  "results": [
+    {
+      "mint": "string",
+      "symbol": "string",
+      "name": "string",
+      "priceUsd": "number | null",
+      "liquidityUsd": "number",
+      "volume24hUsd": "number"
+    }
+  ]
+}`,
+  },
+  {
+    id: 'stock',
+    method: 'GET',
+    path: '/api/stock/:mint',
+    summary: 'For a tokenized stock, the same company\'s tokens from other issuers on Solana, with price against the aggregate and exit depth.',
+    request: `curl "$APP_URL/api/stock/<mint>"`,
+    response: `{
+  "assetName": "string",
+  "aggregatePriceUsd": "number | null",
+  "rows": [
+    {
+      "mint": "string",
+      "issuer": "string | null",
+      "priceUsd": "number | null",
+      "premiumPct": "number | null",
+      "depthUsd": "number",
+      "safeSizeUsd": "number",
+      "current": "boolean"
+    }
+  ]
+}`,
+  },
 ]
 
 const UPSTREAM = [
@@ -170,7 +227,10 @@ const UPSTREAM = [
   { path: '/coins/{id}/market_chart', use: 'Seven day trend lines' },
   { path: '/coins/markets?category=tokenized-stock', use: 'Marking tokenized stocks' },
   { path: 'wss://stream.coingecko.com/v1 (OnchainSimpleTokenPrice)', use: 'Live price and liquidity for the live watch' },
-  { path: 'Jupiter Swap API V2: GET /order and POST /execute', use: 'Build and send the swap to USDC (not a Coingecko endpoint)' },
+  { path: '/onchain/search/pools', use: 'Token search by name' },
+  { path: '/rwas/list and /rwas/{id}?tokens=true', use: 'Matching a tokenized stock to its company and its other issuers' },
+  { path: 'Jupiter Trigger V2: /auth, /vault, /deposit/craft, /orders/dca', use: 'Scheduled sales and cancellations (not a Coingecko endpoint)' },
+  { path: 'Jupiter Swap API V2: GET /order and POST /execute', use: 'Quote, build and send the swap to USDC (not a Coingecko endpoint)' },
 ]
 
 export function ApiReference() {
@@ -182,7 +242,7 @@ export function ApiReference() {
       id="api"
       label="API reference"
       title="A small, honest API."
-      intro="Realizable exposes six routes. They need no key from you. The Coingecko key is held on the server. The wallet balances endpoint needs an Analyst plan or higher."
+      intro="Realizable exposes nine routes, plus a small set under /api/schedule for scheduled sales (listed in the repository docs). They need no key from you. The Coingecko key is held on the server. The wallet balances endpoint needs an Analyst plan or higher."
     >
       <div className="grid gap-8 lg:grid-cols-[320px_1fr]">
         <div

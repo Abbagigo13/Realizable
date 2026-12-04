@@ -298,6 +298,47 @@ safe size at p = D x p / (1 - p)`}
         ),
       },
       {
+        id: 'scheduling',
+        heading: 'Scheduled sales',
+        body: (
+          <>
+            <P>A scheduled sale is different from a single swap, because your tokens leave your wallet for a while.</P>
+            <List
+              items={[
+                'The deposit moves your tokens into a vault that Jupiter manages. They stay there until each round sells, or until you cancel and get the unsold part back.',
+                'Jupiter chooses the slippage for every round, so you cannot cap it. You can set a price floor so rounds wait while the price is low.',
+                'You sign a short message to prove you own the address. The access token stays in your browser tab only.',
+                'The app proves that the deposit moves exactly the amount and token you chose into an account created for your vault, and blocks anything else.',
+                'The first version was tested with an empty wallet, not a full schedule with funds. Start with a very small amount.',
+              ]}
+            />
+          </>
+        ),
+      },
+      {
+        id: 'checks',
+        heading: 'Checks before you sign',
+        body: (
+          <>
+            <P>
+              The server builds each swap, so the app does not trust it blindly. Before your wallet is asked to sign, the app reads the transaction and
+              refuses it if it would do something a swap should never need.
+            </P>
+            <List
+              items={[
+                'Blocked: approving another address to spend your tokens, handing over control of an account, burning or directly transferring your tokens, closing a token account into someone else, changing who owns an account, or sending more SOL than the swap needs.',
+                'Blocked: a transaction that is not built for the wallet you connected, or that cannot be read.',
+                'Needs your review: programs the app does not recognize, an unexpected fee payer, or a USDC account it could not find in the transaction.',
+              ]}
+            />
+            <P>
+              These checks cannot see inside the swap programs themselves, and they do not replace your wallet's approval screen. Read the amounts and
+              accounts there too.
+            </P>
+          </>
+        ),
+      },
+      {
         id: 'api-key',
         heading: 'The API keys',
         body: (

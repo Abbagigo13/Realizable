@@ -6,10 +6,12 @@ declare module 'bun:test' {
     toBe(expected: unknown): void
     toEqual(expected: unknown): void
     toBeNull(): void
+    toHaveLength(expected: number): void
     toContain(expected: unknown): void
     toBeCloseTo(expected: number, digits?: number): void
     toBeLessThan(expected: number): void
     toBeGreaterThan(expected: number): void
+    toBeGreaterThanOrEqual(expected: number): void
   }
   export function describe(name: string, run: () => void): void
   export function test(name: string, run: () => void | Promise<void>): void

@@ -26,7 +26,7 @@ const DOCS = [
     icon: Lock,
     slug: 'security',
     title: 'Security',
-    body: 'Read-only analysis, no custody and no private keys. Selling is optional and signed in your own wallet. The data provider key lives on the server and is never sent to the browser or committed to the repository.',
+    body: 'Read-only analysis, no custody and no private keys. Selling is optional and signed in your own wallet, after the app reads the transaction and blocks anything a swap should not do. The data provider key lives on the server and is never sent to the browser or committed to the repository.',
   },
 ]
 

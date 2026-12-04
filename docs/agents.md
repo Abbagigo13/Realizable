@@ -18,6 +18,13 @@ Realizable shows what a Solana wallet's tokens could really be sold for, using p
 8. **Live data costs credits.** The WebSocket charges per message. Keep it opt-in, capped at 5 tokens and 10 minutes.
 9. **Show attribution.** "Data by Coingecko API" must stay visible on screens that show its data.
 
+## Newer pieces to know
+
+- `server/quote.ts` serializes Jupiter quote calls. Do not add parallel quote calls: the key-free limit is low.
+- `src/lib/txVerify.ts` must keep blocking approvals, authority changes, direct transfers, wrong close destinations, unexpected system instructions and SOL overspend. Any change needs a matching test in `tests/txverify.test.ts`.
+- Tokenized stock comparison matches a token to its company by symbol prefix and then confirms membership. Never skip the confirmation.
+- Coingecko has no underlying stock exchange price. Do not claim a premium or discount to the stock market.
+
 ## Commands
 
 ```bash

@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import { api, ApiError } from '@/lib/api'
 import { base64ToBytes, bytesToBase64 } from '@/lib/base64'
-import { QUOTE_TTL_MS, type SwapOrder, type SwapResult } from '@/lib/swap'
+import { QUOTE_TTL_MS, USDC_MINT, type SwapOrder, type SwapResult } from '@/lib/swap'
+import { verifySwap, type Verification } from '@/lib/txVerify'
 import { isUserRejection } from '@/lib/wallet'
 
 export type SwapPhase = 'idle' | 'quoting' | 'ready' | 'signing' | 'sending' | 'success' | 'error'
@@ -17,9 +18,11 @@ interface State {
   order: SwapOrder | null
   result: SwapResult | null
   error: FlowError | null
+  /** What the checks found in the transaction. Null until the checks have run. */
+  verification: Verification | null
 }
 
-const INITIAL: State = { phase: 'idle', order: null, result: null, error: null }
+const INITIAL: State = { phase: 'idle', order: null, result: null, error: null, verification: null }
 
 /**
  * The swap steps, each tied to a real event: build the order, ask the wallet to sign, send the signed
@@ -35,7 +38,16 @@ export function useSwapFlow(sign: (bytes: Uint8Array) => Promise<Uint8Array>) {
     try {
       const params = new URLSearchParams({ mint, taker, sizeUsd: String(sizeUsd) })
       const order = await api<SwapOrder>(`/swap/order?${params.toString()}`)
-      setState({ ...INITIAL, phase: 'ready', order })
+      // The server built this transaction, so read it before showing a button that signs it.
+      const verification = await verifySwap({
+        transactionBase64: order.transaction,
+        taker,
+        expectedFeePayer: order.signatureFeePayer,
+        inputMint: order.mint,
+        inputRaw: BigInt(order.inputRaw),
+        usdcMint: USDC_MINT,
+      })
+      setState({ ...INITIAL, phase: 'ready', order, verification })
     } catch (error) {
       const message = error instanceof ApiError || error instanceof Error ? error.message : 'Could not get a quote.'
       setState({ ...INITIAL, phase: 'error', error: { message, declined: false } })
@@ -43,7 +55,11 @@ export function useSwapFlow(sign: (bytes: Uint8Array) => Promise<Uint8Array>) {
   }, [])
 
   const confirm = useCallback(
-    async (order: SwapOrder) => {
+    async (order: SwapOrder, verification: Verification | null) => {
+      if (!verification || verification.blocked) {
+        setState({ ...INITIAL, phase: 'error', error: { message: 'This transaction did not pass the safety checks, so it was not sent to your wallet.', declined: false } })
+        return
+      }
       if (Date.now() - order.fetchedAt > QUOTE_TTL_MS) {
         setState({ ...INITIAL, phase: 'error', error: { message: 'This quote is out of date. Get a fresh one before signing.', declined: false } })
         return

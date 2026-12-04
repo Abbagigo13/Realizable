@@ -22,3 +22,16 @@ export function safeSizeUsd(depthUsd: number, limitPct: number): number {
   const p = Math.min(Math.max(limitPct, 0.01), 50) / 100
   return (depthUsd * p) / (1 - p)
 }
+
+/**
+ * Cost of getting into a position and back out, as a percent of the amount spent. Each leg is its own trade
+ * against today's pools: buy `sizeUsd`, then sell what you got. Fees are not included. This is the cost of a
+ * round trip at a stable price, not of buying and selling back instantly (which a pool would nearly refund).
+ */
+export function roundTripLossPct(sizeUsd: number, depthUsd: number): number {
+  if (sizeUsd <= 0) return 0
+  const buy = sizeUsd / (depthUsd + sizeUsd)
+  const held = sizeUsd * (1 - buy)
+  const sell = held / (depthUsd + held)
+  return (1 - (1 - buy) * (1 - sell)) * 100
+}

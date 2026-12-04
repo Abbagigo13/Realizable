@@ -34,6 +34,7 @@ interface OrderResponse {
   priceImpact?: number
   slippageBps?: number
   feeBps?: number
+  signatureFeePayer?: string | null
   transactionVersion?: number
   lastValidBlockHeight?: number
   expireAt?: string | number
@@ -50,7 +51,7 @@ interface ExecuteResponse {
   outputAmountResult?: string
 }
 
-async function jupiter<T>(path: string, init?: RequestInit): Promise<T> {
+export async function jupiter<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}) }
   const key = process.env.JUPITER_API_KEY
   if (key) headers['x-api-key'] = key
@@ -79,7 +80,8 @@ async function jupiter<T>(path: string, init?: RequestInit): Promise<T> {
 
 const toRaw = (usd: number, price: number, decimals: number): bigint => BigInt(Math.floor((usd / price) * 10 ** decimals))
 
-export async function buildOrder(mintInput: string, taker: string, sizeUsd: number) {
+/** Turn a USD amount of a token into raw token units at the current pool price. */
+export async function sizeToRaw(mintInput: string, sizeUsd: number) {
   const mint = mintInput === NATIVE_SOL ? WRAPPED_SOL : mintInput
   if (mint === USDC_MINT) throw new SwapError(422, 'This token is already USDC.')
 
@@ -89,6 +91,13 @@ export async function buildOrder(mintInput: string, taker: string, sizeUsd: numb
   }
   const amount = toRaw(sizeUsd, depth.priceUsd, depth.decimals)
   if (amount <= 0n) throw new SwapError(422, 'That amount is too small to swap.')
+  return { mint, amount, depth, decimals: depth.decimals }
+}
+
+export const USDC = { mint: USDC_MINT, decimals: USDC_DECIMALS }
+
+export async function buildOrder(mintInput: string, taker: string, sizeUsd: number) {
+  const { mint, amount, depth } = await sizeToRaw(mintInput, sizeUsd)
 
   const query = new URLSearchParams({ inputMint: mint, outputMint: USDC_MINT, amount: amount.toString(), taker })
   const order = await jupiter<OrderResponse>(`/order?${query.toString()}`)
@@ -105,12 +114,14 @@ export async function buildOrder(mintInput: string, taker: string, sizeUsd: numb
     transactionVersion: order.transactionVersion ?? 0,
     mint,
     symbol: depth.symbol,
-    inputAmount: Number(amount) / 10 ** depth.decimals,
+    inputAmount: Number(amount) / 10 ** (depth.decimals ?? 0),
+    inputRaw: amount.toString(),
     outputUsdc: Number(order.outAmount) / 10 ** USDC_DECIMALS,
     sizeUsd,
     priceImpactPct: typeof order.priceImpact === 'number' ? Math.abs(order.priceImpact) : null,
     slippageBps: order.slippageBps ?? null,
     feeBps: order.feeBps ?? null,
+    signatureFeePayer: order.signatureFeePayer ?? null,
     expireAt: Number.isFinite(expireAt) ? expireAt : null,
     // Our own estimate for the same sale, so the screen can show both side by side.
     estimate: {

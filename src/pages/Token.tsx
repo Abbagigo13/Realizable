@@ -6,11 +6,14 @@ import { AppHeader } from '@/components/app/AppHeader'
 import { PoolsList } from '@/components/app/PoolsList'
 import { SizePanel, LIMIT_OPTIONS } from '@/components/app/SizePanel'
 import { StateCard } from '@/components/app/StateCard'
+import { ShareMenu } from '@/components/app/ShareMenu'
 import { StickySummary } from '@/components/app/StickySummary'
+import { StockCompare } from '@/components/app/StockCompare'
 import { TokenSummary } from '@/components/app/TokenSummary'
 import { UnwindPlanner } from '@/components/app/UnwindPlanner'
 import { ButtonLink } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { tokenCard, tokenSummary } from '@/lib/shareCard'
 import { useInView } from '@/hooks/useInView'
 import { useTokenReport } from '@/hooks/useTokenReport'
 import { formatPercent, formatUsd } from '@/lib/format'
@@ -79,12 +82,19 @@ function Body({ report, wallet }: { report: TokenReport; wallet: string | null }
           { label: 'Impact', value: formatPercent(impactPct(sizeUsd, report.totalLiquidityUsd)), tone: impactPct(sizeUsd, report.totalLiquidityUsd) > limitPct ? 'ember' : 'ink' },
         ]}
       />
-      <div ref={summaryRef} className="lg:sticky lg:top-24">
+      <div ref={summaryRef} className="space-y-4 lg:sticky lg:top-24">
         <TokenSummary report={report} />
+        <ShareMenu
+          path={`/app/token/${report.mint}?size=${Math.round(sizeUsd)}&limit=${limitPct}`}
+          summary={tokenSummary(report, sizeUsd)}
+          fileName={`realizable-${report.symbol ?? report.mint.slice(0, 6)}`}
+          card={() => tokenCard(report, sizeUsd, limitPct)}
+        />
       </div>
       <div className="min-w-0 space-y-10">
-        <SizePanel liquidityUsd={report.totalLiquidityUsd} sizeUsd={sizeUsd} limitPct={limitPct} onSize={setSizeUsd} onLimit={setLimitPct} />
-        <UnwindPlanner mint={report.mint} symbol={report.symbol ?? 'token'} liquidityUsd={report.totalLiquidityUsd} sizeUsd={sizeUsd} limitPct={limitPct} analyzed={wallet} />
+        <SizePanel mint={report.mint} liquidityUsd={report.totalLiquidityUsd} sizeUsd={sizeUsd} limitPct={limitPct} onSize={setSizeUsd} onLimit={setLimitPct} />
+        {report.tokenizedStock && <StockCompare mint={report.mint} limitPct={limitPct} />}
+        <UnwindPlanner mint={report.mint} symbol={report.symbol ?? 'token'} liquidityUsd={report.totalLiquidityUsd} sizeUsd={sizeUsd} limitPct={limitPct} priceUsd={report.priceUsd} analyzed={wallet} />
         <PoolsList pools={report.pools} totalLiquidityUsd={report.poolsTvlUsd} />
       </div>
     </div>

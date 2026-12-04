@@ -31,12 +31,46 @@ The most important question is whether a bad server could cause a bad swap. The 
 4. The screen shows Jupiter's quoted impact next to our own estimate, and warns when the quote is above the limit or returns well under the sale value.
 5. The app warns when the connected wallet is not the address that was analyzed.
 
-What is not verified: the app does not decode the transaction to check its accounts and instructions before asking the wallet to sign. A compromised server could return a transaction that does something else, which the wallet's simulation would usually reveal. If you run this for other people, add transaction decoding and a check that the only token leaving the wallet is the one shown, and that USDC is the only token arriving.
+### Checks before signing
+
+The server builds the swap transaction, so the browser does not take it on trust. `src/lib/txParse.ts` reads the transaction's wire format and `src/lib/txVerify.ts` checks what it would do, before the wallet is ever asked to sign. A failed check blocks signing. A warning needs the person to tick that they reviewed it.
+
+| Check | Fails when | Warns when |
+| --- | --- | --- |
+| Readable | The bytes are not a valid version 0 or legacy transaction. | |
+| Signer | Your wallet is not one of the accounts asked to sign. | |
+| Fee payer | | Someone other than you or the payer the service named pays the fee. |
+| Programs | | A top level instruction calls a program not on our list (System, Compute Budget, Token, Token-2022, Associated Token Account, Memo, Jupiter v6, JupiterZ Order Engine). |
+| System instructions | Anything other than a transfer or account creation, such as reassigning an account's owner. Moves more SOL out of your wallet than the amount sold (if SOL) plus a 0.01 SOL allowance for rent. | |
+| Token instructions | It approves a spender, sets an authority, burns, or transfers your tokens directly, or closes your token account into someone else's address. | The destination of a close could not be read. |
+| USDC destination | | Your own USDC account (derived from your address) is not listed in the transaction. |
+
+The program ids are published by Solana and by Jupiter, and the derived USDC account is checked against real transactions in `tests/txverify.test.ts`.
+
+What these checks do not cover:
+
+- Instructions inside other programs (cross-program calls) are not visible in the transaction bytes, so what the Jupiter or JupiterZ programs do internally is not checked. The check limits what a hostile server can ask for, but it does not prove the swap program is honest.
+- Accounts loaded from address lookup tables cannot be resolved without a network lookup, so a few checks fall back to a warning.
+- A router that uses a program we do not list produces a warning, not a failure.
+- Your wallet's own approval screen and simulation remain the final check. Read the amounts and accounts there.
+
+## Scheduled sales
+
+A scheduled sale is different from a single swap, and the difference is custody.
+
+- **Where the tokens go.** The deposit moves your tokens into a vault that Jupiter manages. They stay there until Jupiter's keeper sells each round, or until you cancel and withdraw. Realizable never holds them.
+- **No slippage control.** Jupiter's keeper sets slippage for every round. You can set a price floor, but you cannot cap slippage.
+- **Sign-in.** Jupiter asks you to sign a short text message to prove you own the address. The app only signs a message that starts with Jupiter's wording and names your address. A wallet that cannot sign messages signs a transaction that is never sent, and the app refuses it unless it contains nothing but memo and compute budget instructions.
+- **The access token** Jupiter returns lives in the browser's memory only. It is never stored, and closing the tab signs you out. The server forwards it with each request and never stores or logs it.
+- **Deposit check.** Before your wallet sees the deposit, the app proves it moves exactly the amount and token you chose, to a token account created for your vault in the same transaction (the address is derived from the vault's key), and nothing else. Approvals, ownership changes, burns, other transfers, extra programs and extra SOL are blocked.
+- **Withdrawal check.** A withdrawal is checked for what must never involve your wallet: approvals, ownership changes, burns, transfers out of your own accounts and refunds to an unexpected account. Unknown programs are flagged for review instead of blocked, because blocking could stop you from getting your tokens back.
+- **What is not checked.** The vault itself is run by Jupiter and its provider, so its safety is theirs, not ours. A deposit into an account that already exists cannot be tied to the vault from the transaction alone, so it is flagged for you to confirm.
+- **Not tested end to end.** There was no funded wallet to run a full schedule, deposit and cancellation on mainnet. The server routes, the sign-in and the deposit transactions were tested against Jupiter with an empty throwaway wallet. The deposit that actually lands and the withdrawal transaction were not.
 
 ## Server hardening
 
 - **Input validation.** Addresses must match a base58 pattern. Numbers must be positive and below a maximum. The signed transaction must match a base64 pattern of bounded length. Request bodies are capped at 12,000 bytes.
-- **Rate limiting.** Swap routes allow 20 requests a minute per client. The Coingecko client runs four calls at a time and passes `429` responses on with `retry-after`.
+- **Rate limiting.** Swap and quote routes allow 20 requests a minute per client, and schedule routes 60. The Coingecko client runs four calls at a time and passes `429` responses on with `retry-after`.
 - **Live stream limits.** 5 tokens per browser, 10 minutes per session, and one shared upstream connection, so one visitor cannot multiply API cost.
 - **Error handling.** Unexpected errors return a generic message and log only the message text.
 - **No open relay.** `/swap/execute` only forwards to Jupiter, and only for bodies that look like a signed transaction and a request id.

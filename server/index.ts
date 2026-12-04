@@ -3,7 +3,11 @@ import { UpstreamError } from './coingecko'
 import { getExamples } from './example'
 import { getPortfolio } from './portfolio'
 import { getTokenReport } from './token'
+import { getJupiterQuote } from './quote'
+import { getStockComparison } from './stockCompare'
+import { searchTokens } from './search'
 import { openStream } from './stream'
+import { handleSchedule } from './schedule'
 import { SwapError, buildOrder, executeOrder } from './swap'
 import { PlanError, planUnwind } from './unwind'
 
@@ -11,16 +15,17 @@ const PORT = Number(process.env.PORT ?? 3001)
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const MAX_BODY_BYTES = 12_000
 const SWAP_LIMIT_PER_MINUTE = 20
+const SCHEDULE_LIMIT_PER_MINUTE = 60
 const swapHits = new Map<string, number[]>()
 
 // A small per-client limit on swap routes, so the server cannot be used as a free relay.
-function swapAllowed(req: IncomingMessage): boolean {
-  const client = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'unknown').split(',')[0].trim()
+function swapAllowed(req: IncomingMessage, bucket = 'swap', limit = SWAP_LIMIT_PER_MINUTE): boolean {
+  const client = `${bucket}:${String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'unknown').split(',')[0].trim()}`
   const now = Date.now()
   const recent = (swapHits.get(client) ?? []).filter((t) => now - t < 60_000)
   recent.push(now)
   swapHits.set(client, recent)
-  return recent.length <= SWAP_LIMIT_PER_MINUTE
+  return recent.length <= limit
 }
 
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -88,7 +93,44 @@ async function route(req: IncomingMessage, res: ServerResponse) {
 
   if (req.method === 'GET' && parts[0] === 'example' && parts.length === 1) return send(res, 200, await getExamples())
 
-  if (parts[0] === 'swap' && !swapAllowed(req)) return send(res, 429, { error: 'Too many swap requests. Try again in a minute.' }, { 'retry-after': '60' })
+  if (req.method === 'GET' && parts[0] === 'stock' && parts.length === 2) {
+    if (!ADDRESS.test(parts[1])) return send(res, 400, { error: 'Not a valid Solana address.' })
+    const comparison = await getStockComparison(parts[1])
+    return comparison ? send(res, 200, comparison) : send(res, 404, { error: 'This token is not a tokenized stock we can compare.' })
+  }
+
+  if (req.method === 'GET' && parts[0] === 'search' && parts.length === 1) {
+    const q = (url.searchParams.get('q') ?? '').trim()
+    if (q.length < 2 || q.length > 40) return send(res, 400, { error: 'Type 2 to 40 characters.' })
+    return send(res, 200, { query: q, results: await searchTokens(q) })
+  }
+
+  if ((parts[0] === 'swap' || parts[0] === 'quote') && !swapAllowed(req)) return send(res, 429, { error: 'Too many swap requests. Try again in a minute.' }, { 'retry-after': '60' })
+
+  if (parts[0] === 'schedule') {
+    if (!swapAllowed(req, 'schedule', SCHEDULE_LIMIT_PER_MINUTE)) {
+      return send(res, 429, { error: 'Too many requests. Try again in a minute.' }, { 'retry-after': '60' })
+    }
+    let body: unknown = null
+    if (req.method === 'POST') {
+      try {
+        body = await readJson(req)
+      } catch {
+        return send(res, 400, { error: 'Send a small JSON body.' })
+      }
+    }
+    const header = req.headers.authorization
+    const token = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7).trim() : null
+    const result = await handleSchedule(req.method ?? 'GET', parts.slice(1), url.searchParams, body, token)
+    return send(res, result.status, result.body)
+  }
+
+  if (req.method === 'GET' && parts[0] === 'quote' && parts.length === 1) {
+    const mint = url.searchParams.get('mint') ?? ''
+    const sizeUsd = positive(url.searchParams.get('sizeUsd'), 1e12)
+    if (!ADDRESS.test(mint) || sizeUsd === null) return send(res, 400, { error: 'Provide mint and sizeUsd.' })
+    return send(res, 200, await getJupiterQuote(mint, sizeUsd))
+  }
 
   if (req.method === 'GET' && parts[0] === 'swap' && parts[1] === 'order' && parts.length === 2) {
     const mint = url.searchParams.get('mint') ?? ''

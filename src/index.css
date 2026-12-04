@@ -164,3 +164,19 @@ p {
     scroll-behavior: auto !important;
   }
 }
+
+/* Print and save-as-PDF: keep the dark theme and drop controls that do nothing on paper. */
+@media print {
+  html,
+  body {
+    background: #0a0a0f !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .no-print,
+  header,
+  nav,
+  [role='status'][aria-label='Summary'] {
+    display: none !important;
+  }
+}

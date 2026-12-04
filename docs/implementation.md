@@ -11,17 +11,20 @@ src/
   pages/           Landing, Docs, AppHome, Wallet, Token
   components/
     landing/       sections of the landing page
-    app/           dashboard pieces (holdings, swap sheet, planner, live bar)
+    app/           dashboard pieces (holdings, swap sheet and quote, planner, live bar, quote check, stock compare, share menu)
     charts/        Sparkline, ImpactCurve, GapLadder
     ui/            Button, Tag, Sheet, Accordion, Skeleton, TokenLogo, Change
-  hooks/           usePortfolio, useTokenReport, useUnwindPlan, useLiveWatch, useSwapFlow
-  lib/             api, format, live, wallet, swap, solana, types
+  hooks/           usePortfolio, useTokenReport, useUnwindPlan, useLiveWatch, useSwapFlow, useJupiterQuotes, useStockComparison
+  lib/             api, format, live, wallet, swap, solana, types, quotes, shareCard, txParse, txVerify
   content/docs.tsx in-app documentation pages
-tests/             unit tests (bun test)
+tests/             unit tests (bun test) and real transaction fixtures
 docs/              project documentation (this folder)
 ```
 
 ## Server
+
+### `schedule.ts`
+Forwards a fixed set of Jupiter Trigger V2 calls and validates every input. It never keeps the access token. `craft` sizes the deposit with the same helper the swap uses, and `create` turns a floor into a price-conditional order on the token being sold.
 
 ### `coingecko.ts`
 The only code that talks to Coingecko. `cg(path, ttl)` adds the `x-cg-pro-api-key` header, caches by path, de-duplicates identical in-flight calls and allows at most four calls at once. A `429` becomes an `UpstreamError` that keeps `retry-after`. `num()` turns Coingecko's string numbers into numbers or `null`.
@@ -61,7 +64,13 @@ One shared WebSocket to `wss://stream.coingecko.com/v1`, channel `OnchainSimpleT
 ### `swap.ts`
 - `buildOrder(mint, taker, sizeUsd)`: converts the dollar size into a raw token amount using the token's price and decimals, asks Jupiter `GET /swap/v2/order` for a swap to USDC, and returns the unsigned transaction with the quote, plus our own impact estimate for comparison. Native SOL is treated as wrapped SOL.
 - `executeOrder(signedTransaction, requestId)`: forwards to Jupiter `POST /swap/v2/execute`.
+- `sizeToRaw()` is shared with the quote check. The response also carries `inputRaw` and `signatureFeePayer` for the safety checks.
 - The USDC mint on Solana comes from Circle's published USDC address list.
+
+### `quote.ts`, `search.ts`, `stockCompare.ts`
+- `getJupiterQuote(mint, sizeUsd)` asks Jupiter for a quote only (no wallet). Calls run one at a time with a gap (about 2.1 seconds without a key, 1.1 with one) and are cached for 60 seconds.
+- `searchTokens(query)` calls Coingecko pool search for Solana, keeps tokens whose symbol or name matches the text, merges pools per token and sorts by the largest pool.
+- `getStockComparison(mint)` finds the company a tokenized stock belongs to (RWA list by symbol prefix, confirmed by token membership), then reads each issuer's Solana token for price, depth and volume, and compares price with Coingecko's aggregate.
 
 ### `stocks.ts`, `history.ts`, `example.ts`
 - `getStockCoinIds()` pages through Coingecko's `tokenized-stock` category (cached an hour).
@@ -75,6 +84,7 @@ Routing, validation and error mapping. Addresses are checked with a base58 patte
 ## Frontend
 
 ### Pages
+- `Treasury.tsx` combines up to five saved wallets with `src/lib/treasury.ts`, and exports a CSV or a printable report.
 - `Landing.tsx` composes the sections in `components/landing/`.
 - `Wallet.tsx` shows the summary, holdings, live watch bar and alerts. It stores the last address in local storage (public data) for the tab bar.
 - `Token.tsx` shows the summary, size slider and curve, unwind planner and pools. The sale size and limit are written to the URL query with `history.replaceState`, so views are shareable.
@@ -82,11 +92,18 @@ Routing, validation and error mapping. Addresses are checked with a base58 patte
 
 ### State machines
 - `useSwapFlow` moves through `idle`, `quoting`, `ready`, `signing`, `sending`, `success` and `error`. Every change follows a real event, never a timer. A quote older than 30 seconds is refused before signing.
+- `useCreateSchedule` and `useSchedules` (`src/hooks/useSchedule.ts`) sign in, find the vault, build and check the deposit, ask the wallet to sign, create the order, list orders and cancel one. `src/lib/scheduleVerify.ts` holds the deposit and withdrawal checks.
 - `useLiveWatch` opens an `EventSource`, keeps the latest tick per token and runs the alert check on each tick.
 
 ### `lib/live.ts`
 - `applyTicks(portfolio, ticks)` re-prices holdings from live prices and liquidity and rebuilds the totals.
 - `checkLiquidity` keeps each token's highest liquidity in the session and alerts when it first falls 10%, 25% or 50% below that peak. It re-arms when liquidity recovers to within 5%.
+
+### `lib/txParse.ts`, `lib/txVerify.ts`
+`txParse.ts` reads a serialized Solana transaction (legacy or version 0) and base58 encodes keys. `txVerify.ts` runs the safety checks described in [security.md](./security.md), including deriving the wallet's own USDC account (a program derived address, using SHA-256 and an ed25519 curve test) to confirm it appears in the transaction. `useSwapFlow` runs the checks as soon as a quote arrives and refuses to ask the wallet to sign if any check fails.
+
+### `lib/quotes.ts`, `lib/shareCard.ts`
+`quotes.ts` picks four quote sizes and compares them with the estimate. `shareCard.ts` draws a 1200 by 630 image on a canvas from values already on screen and builds the plain text summaries. Links come from the share helper in `lib/share.ts`.
 
 ### `lib/wallet.tsx`
 Uses the Wallet Standard. It lists wallets that support Solana mainnet and `solana:signTransaction`, connects, follows account changes, and signs raw transaction bytes. There is no private key handling anywhere.

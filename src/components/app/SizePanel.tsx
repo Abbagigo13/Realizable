@@ -1,14 +1,17 @@
 import { useState, type ChangeEvent } from 'react'
 import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import { ImpactCurve } from '@/components/charts/ImpactCurve'
+import { QuoteCheck } from '@/components/app/QuoteCheck'
+import { useJupiterQuotes } from '@/hooks/useJupiterQuotes'
 import { Tag } from '@/components/ui/Tag'
 import { cn } from '@/lib/cn'
 import { formatPercent, formatUsd } from '@/lib/format'
-import { impactPct, realizableUsd, safeSizeUsd } from '@/lib/impact'
+import { impactPct, realizableUsd, roundTripLossPct, safeSizeUsd } from '@/lib/impact'
 
 export const LIMIT_OPTIONS = [1, 2, 5, 10]
 
 interface Props {
+  mint: string
   liquidityUsd: number
   sizeUsd: number
   limitPct: number
@@ -24,8 +27,9 @@ export function sizeRange(liquidityUsd: number, sizeUsd: number) {
 
 const toText = (usd: number) => (usd >= 100 ? String(Math.round(usd)) : usd.toFixed(2))
 
-export function SizePanel({ liquidityUsd, sizeUsd, limitPct, onSize, onLimit }: Props) {
+export function SizePanel({ mint, liquidityUsd, sizeUsd, limitPct, onSize, onLimit }: Props) {
   const { minUsd, maxUsd } = sizeRange(liquidityUsd, sizeUsd)
+  const quotes = useJupiterQuotes(mint)
   const [text, setText] = useState(toText(sizeUsd))
 
   const logMin = Math.log10(minUsd)
@@ -36,6 +40,7 @@ export function SizePanel({ liquidityUsd, sizeUsd, limitPct, onSize, onLimit }: 
   const receive = realizableUsd(sizeUsd, liquidityUsd)
   const safe = safeSizeUsd(liquidityUsd, limitPct)
   const within = impact <= limitPct
+  const roundTrip = roundTripLossPct(sizeUsd, liquidityUsd)
 
   function onType(event: ChangeEvent<HTMLInputElement>) {
     const raw = event.target.value.replace(/[^0-9.]/g, '')
@@ -147,8 +152,13 @@ export function SizePanel({ liquidityUsd, sizeUsd, limitPct, onSize, onLimit }: 
           : `This sale is over your ${limitPct}% limit. Selling ${formatUsd(sizeUsd - safe)} less, or splitting it up, would bring it within.`}
       </p>
 
+      <p className="num mt-3 text-[13px] leading-relaxed text-muted">
+        Thinking of buying instead? Getting {formatUsd(sizeUsd)} in and back out, each at today&apos;s price, would cost about{' '}
+        <span className="text-ink">{formatPercent(roundTrip)}</span> ({formatUsd((sizeUsd * roundTrip) / 100)}), before fees.
+      </p>
+
       <div className="mt-6 rounded-xl border border-hairline bg-bg p-3 md:p-4">
-        <ImpactCurve liquidityUsd={liquidityUsd} minUsd={minUsd} maxUsd={maxUsd} sizeUsd={sizeUsd} limitPct={limitPct} safeUsd={safe} className="block max-w-full" />
+        <ImpactCurve liquidityUsd={liquidityUsd} minUsd={minUsd} maxUsd={maxUsd} sizeUsd={sizeUsd} limitPct={limitPct} safeUsd={safe} quotes={quotes.points} className="block max-w-full" />
         <p className="mono mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[10.5px] uppercase tracking-[0.08em] text-subtle">
           <span className="flex items-center gap-2">
             <span className="inline-block h-[3px] w-4 bg-violet" aria-hidden />
@@ -158,8 +168,16 @@ export function SizePanel({ liquidityUsd, sizeUsd, limitPct, onSize, onLimit }: 
             <span className="inline-block h-[3px] w-4 bg-ember" aria-hidden />
             Over limit
           </span>
+          {quotes.points.length > 0 && (
+            <span className="flex items-center gap-2">
+              <span className="inline-block h-2.5 w-2.5 rotate-45 border-[1.5px] border-ink" aria-hidden />
+              Jupiter quote
+            </span>
+          )}
         </p>
       </div>
+
+      <QuoteCheck depthUsd={liquidityUsd} points={quotes.points} status={quotes.status} total={quotes.total} message={quotes.message} onRun={(sizes) => void quotes.run(sizes)} />
     </section>
   )
 }

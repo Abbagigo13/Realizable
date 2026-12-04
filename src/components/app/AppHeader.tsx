@@ -34,6 +34,9 @@ export function AppHeader({ address }: { address?: string }) {
               {copied ? <Check className="h-3.5 w-3.5 text-success" aria-hidden /> : <Copy className="h-3.5 w-3.5 text-subtle" aria-hidden />}
             </button>
           )}
+          <Link to="/app/treasury" className="hidden min-h-[44px] items-center rounded-full px-3 text-sm text-muted transition-colors hover:text-ink sm:inline-flex">
+            Treasury
+          </Link>
           <Link to="/docs" className="hidden min-h-[44px] items-center rounded-full px-3 text-sm text-muted transition-colors hover:text-ink sm:inline-flex">
             Docs
           </Link>

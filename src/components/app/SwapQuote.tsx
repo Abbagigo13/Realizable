@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { ArrowDown, TriangleAlert } from 'lucide-react'
+import { ArrowDown, CheckCircle2, ShieldAlert, TriangleAlert, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 import { formatPercent, formatUsd } from '@/lib/format'
 import { QUOTE_TTL_MS, ROUTER_LABEL, type SwapOrder } from '@/lib/swap'
+import type { Verification } from '@/lib/txVerify'
 
 interface Props {
   order: SwapOrder
+  verification: Verification | null
   symbol: string
   limitPct: number
   busy: boolean
@@ -25,9 +27,10 @@ function Row({ label, children, tone }: { label: string; children: React.ReactNo
   )
 }
 
-export function SwapQuote({ order, symbol, limitPct, busy, onConfirm, onRefresh }: Props) {
+export function SwapQuote({ order, verification, symbol, limitPct, busy, onConfirm, onRefresh }: Props) {
   const [now, setNow] = useState(() => Date.now())
   const [understood, setUnderstood] = useState(false)
+  const [reviewed, setReviewed] = useState(false)
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -39,6 +42,9 @@ export function SwapQuote({ order, symbol, limitPct, busy, onConfirm, onRefresh 
   const impact = order.priceImpactPct
   const overLimit = impact !== null && impact > limitPct
   const shortfall = order.sizeUsd > 0 ? (1 - order.outputUsdc / order.sizeUsd) * 100 : 0
+  const blocked = !verification || verification.blocked
+  const needsReview = Boolean(verification?.needsReview)
+  const ready = understood && !blocked && (!needsReview || reviewed)
 
   return (
     <div>
@@ -78,6 +84,45 @@ export function SwapQuote({ order, symbol, limitPct, busy, onConfirm, onRefresh 
         </p>
       )}
 
+      <section aria-label="Safety checks" className="mt-5 rounded-xl border border-hairline bg-bg p-4">
+        <p className="flex items-center gap-2 text-[14px] font-medium text-ink">
+          <ShieldAlert className="h-4 w-4 text-violet-soft" aria-hidden />
+          Checked before you sign
+        </p>
+        <ul className="mt-3 space-y-2.5">
+          {verification?.checks.map((check) => (
+            <li key={check.id} className="flex items-start gap-2.5 text-[13px] leading-relaxed">
+              {check.status === 'pass' ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-label="Passed" />
+              ) : check.status === 'warn' ? (
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-ember" aria-label="Needs review" />
+              ) : (
+                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-label="Failed" />
+              )}
+              <span>
+                <span className={cn('font-medium', check.status === 'fail' ? 'text-danger' : check.status === 'warn' ? 'text-ember' : 'text-ink')}>{check.title}.</span>{' '}
+                <span className="text-muted">{check.detail}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {blocked && (
+          <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger/[0.06] px-3 py-2.5 text-[13px] leading-relaxed text-danger">
+            Do not sign this. The transaction did something a swap should not need to do, so it was not sent to your wallet. Get a new quote, and if this keeps happening, stop and report it.
+          </p>
+        )}
+        <p className="mt-3 text-[12px] leading-relaxed text-subtle">
+          These checks reduce risk but do not replace your wallet. Read the amounts and accounts in its approval screen too.
+        </p>
+      </section>
+
+      {needsReview && !blocked && (
+        <label className="mt-4 flex cursor-pointer items-start gap-3 text-[13px] leading-relaxed text-muted">
+          <input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#8B3DFF]" />
+          <span>I have read the items marked for review above.</span>
+        </label>
+      )}
+
       <label className="mt-5 flex cursor-pointer items-start gap-3 text-[13px] leading-relaxed text-muted">
         <input
           type="checkbox"
@@ -93,8 +138,8 @@ export function SwapQuote({ order, symbol, limitPct, busy, onConfirm, onRefresh 
           Quote expired. Get a new one
         </Button>
       ) : (
-        <Button size="lg" className="mt-5 w-full" onClick={onConfirm} disabled={!understood || busy}>
-          Review and sign in wallet
+        <Button size="lg" className="mt-5 w-full" onClick={onConfirm} disabled={!ready || busy}>
+          {blocked ? 'Blocked by safety checks' : 'Review and sign in wallet'}
         </Button>
       )}
       <p className="num mt-3 text-center text-[12px] text-subtle" aria-live="off">

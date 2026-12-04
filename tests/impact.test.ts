@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { impactPct, realizableUsd, safeSizeUsd } from '../shared/impact'
+import { impactPct, realizableUsd, roundTripLossPct, safeSizeUsd } from '../shared/impact'
 
 describe('price impact model', () => {
   test('matches the worked example in the docs', () => {
@@ -43,3 +43,21 @@ describe('price impact model', () => {
     expect(safeSizeUsd(100_000, 500)).toBeCloseTo(safeSizeUsd(100_000, 50), 6)
   })
 })
+
+describe('round trip cost', () => {
+  test('is zero for nothing and grows with size', () => {
+    expect(roundTripLossPct(0, 100_000)).toBe(0)
+    expect(roundTripLossPct(1_000, 100_000)).toBeLessThan(roundTripLossPct(10_000, 100_000))
+  })
+
+  test('is about twice the impact for a small trade', () => {
+    const one = impactPct(1_000, 1_000_000)
+    expect(roundTripLossPct(1_000, 1_000_000)).toBeCloseTo(one * 2, 1)
+  })
+
+  test('matches the worked numbers', () => {
+    // Buy 10,000 into 100,000 of depth: impact 9.0909%. Hold 9,090.91. Sell: impact 8.3333%. Keep 83.33% of 90.91%.
+    expect(roundTripLossPct(10_000, 100_000)).toBeCloseTo(100 - 0.909091 * 0.916667 * 100, 2)
+  })
+})
+

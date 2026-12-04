@@ -63,7 +63,15 @@ Both the server and the browser import the same functions, so a slider in the ap
 
 **Live watch (`/stream`)**: the server opens one shared Coingecko WebSocket and subscribes to the tokens browsers ask for. Updates are relayed as Server-Sent Events. The browser re-prices the page from each update and raises alerts when liquidity falls from its session peak.
 
-**Swap**: the server asks Jupiter for an unsigned order. The browser asks the wallet to sign it, then posts the signed transaction back. The server forwards it to Jupiter, which sends it to Solana.
+**Swap**: the server asks Jupiter for an unsigned order. The browser reads the transaction and runs the safety checks, and only then asks the wallet to sign. It posts the signed transaction back, and the server forwards it to Jupiter, which sends it to Solana.
+
+**Quote check (`/quote`)**: the browser asks for four sale sizes one after another. The server queues the Jupiter quote calls with a gap between them and the browser draws each answer over the estimate curve as it arrives.
+
+**Treasury**: the browser loads each saved wallet through the normal portfolio route, then merges them. A token held in several wallets becomes one position, and its realizable value is worked out on the combined size, because it all sells into the same pools. The list of wallets lives in local storage as public addresses.
+
+**Scheduled sale (`/schedule/*`)**: you sign a message to sign in, the server relays the calls to Jupiter, the browser reads the deposit transaction and refuses anything unexpected, and your wallet signs the deposit. Jupiter's keeper then sells one round at a time. See [security.md](./security.md) for the custody difference.
+
+**Search (`/search`)** and **stock comparison (`/stock/:mint`)**: read-only lookups on Coingecko data, cached for a minute and a few minutes. The comparison matches a tokenized stock to its company and lists every issuer's Solana token.
 
 ## Caching
 

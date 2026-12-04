@@ -147,7 +147,15 @@ export function SwapSheet({ open, onClose, mint, symbol, sizeUsd, limitPct, anal
           )}
 
           {flow.phase === 'ready' && flow.order && (
-            <SwapQuote order={flow.order} symbol={symbol} limitPct={limitPct} busy={false} onConfirm={() => void flow.confirm(flow.order!)} onRefresh={refresh} />
+            <SwapQuote
+              order={flow.order}
+              verification={flow.verification}
+              symbol={symbol}
+              limitPct={limitPct}
+              busy={false}
+              onConfirm={() => void flow.confirm(flow.order!, flow.verification)}
+              onRefresh={refresh}
+            />
           )}
 
           {inFlight && (

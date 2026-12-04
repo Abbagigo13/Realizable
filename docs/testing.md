@@ -13,12 +13,16 @@ bun run test    # unit tests
 
 ### Unit tests (`tests/`)
 
-20 tests, run with Bun's test runner. They cover the pure logic that the product's numbers depend on.
+69 tests, run with Bun's test runner. They cover the pure logic that the product's numbers depend on.
 
 | File | What it checks |
 | --- | --- |
-| `impact.test.ts` | The documented worked example, zero sales, that the safe size lands exactly on the limit, that selling more never returns more per dollar, that you never receive more than the pool holds, and limit clamping. |
+| `impact.test.ts` | The round trip cost (zero for nothing, about twice the impact for small trades, matches worked numbers), and the documented worked example, zero sales, that the safe size lands exactly on the limit, that selling more never returns more per dollar, that you never receive more than the pool holds, and limit clamping. |
 | `analysis.test.ts` | The wash volume heuristic (flagged, broad trading, low turnover, empty pools) and holder concentration (LP accounts excluded, top ten only, 50% threshold). |
+| `quotes.test.ts` | The four quote sizes rise from small to beyond the pool depth, and the comparison with our estimate reports the right gap in percentage points. |
+| `txverify.test.ts` | Real unsigned swap transactions (a Jupiter router one and a JupiterZ one, in `tests/fixtures/orders.json`) parse and pass, the wallet's real USDC account is found inside them, and hand built transactions that approve a spender, transfer tokens, change an account owner, close an account into someone else or send too much SOL are blocked. Also base58 round trips and the curve check behind account derivation. |
+| `treasury.test.ts` | Combining wallets: a token in two wallets is one position and sells for less together than the wallets add up to, tokens without a pool stay out of totals, flags are recomputed, hidden holdings are counted, and spreadsheet cells that start with `=`, `+`, `-` or `@` are defused. |
+| `scheduleverify.test.ts` | Two real deposit transactions from Jupiter's scheduling service pass, with the destination tied to the vault through the seed derivation. A changed amount, token, destination, vault or signer is blocked, and hand built deposits and withdrawals with an approval, an ownership change, a burn, an unchecked transfer, a stranger's program or a refund to the wrong account are refused or flagged. |
 | `live.test.ts` | Alerts fire once per level (10%, 25%, 50%) and re-arm after recovery, empty readings are ignored, live re-pricing rebuilds totals and low-liquidity flags, native SOL maps to wrapped SOL, and the watch list picks only holdings with a pool. |
 
 `tests/bun-test.d.ts` is a small typing for Bun's test functions. Bun's own global types clash with the app's fetch typing, so they are not installed.

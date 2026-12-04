@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Check, Copy, Download, ExternalLink, Route } from 'lucide-react'
+import { CalendarClock, Check, Copy, Download, ExternalLink, Route } from 'lucide-react'
 import { ApiError } from '@/lib/api'
+import { ScheduleSheet } from '@/components/app/ScheduleSheet'
 import { SwapSheet } from '@/components/app/SwapSheet'
 import { Button } from '@/components/ui/Button'
 import { Tag } from '@/components/ui/Tag'
@@ -16,6 +17,8 @@ interface Props {
   liquidityUsd: number
   sizeUsd: number
   limitPct: number
+  /** Today's price, used to set an optional price floor on a scheduled sale. */
+  priceUsd: number | null
   /** The address whose holdings were analyzed, if known. */
   analyzed: string | null
 }
@@ -35,13 +38,17 @@ function toCsv(plan: UnwindPlan, symbol: string): string {
   return [`# Estimated unwind plan for ${symbol}. Data by Coingecko API. Not financial advice.`, header, ...rows].join('\n')
 }
 
-export function UnwindPlanner({ mint, symbol, liquidityUsd, sizeUsd, limitPct, analyzed }: Props) {
+const SOL_MINTS = new Set(['So11111111111111111111111111111111111111112', '11111111111111111111111111111111'])
+
+export function UnwindPlanner({ mint, symbol, liquidityUsd, sizeUsd, limitPct, priceUsd, analyzed }: Props) {
   const mutation = useUnwindPlan()
   const [built, setBuilt] = useState<{ sizeUsd: number; limitPct: number } | null>(null)
   const [showAll, setShowAll] = useState(false)
   const [copied, setCopied] = useState(false)
   const [selling, setSelling] = useState<{ afterMinutes: number; sizeUsd: number } | null>(null)
   const [sold, setSold] = useState<Record<number, string>>({})
+  const [scheduling, setScheduling] = useState<'new' | 'mine' | null>(null)
+  const canSchedule = !SOL_MINTS.has(mint)
 
   const plan = mutation.data
   const stale = Boolean(plan && built && (Math.abs(built.sizeUsd - sizeUsd) > 0.005 || built.limitPct !== limitPct))
@@ -94,6 +101,12 @@ export function UnwindPlanner({ mint, symbol, liquidityUsd, sizeUsd, limitPct, a
           <Route className="h-4 w-4" aria-hidden />
           {plan ? 'Rebuild plan' : 'Build unwind plan'}
         </Button>
+        {canSchedule && !plan && (
+          <button type="button" onClick={() => setScheduling('mine')} className="inline-flex min-h-[44px] items-center gap-1.5 text-sm text-violet-soft hover:text-ink">
+            <CalendarClock className="h-4 w-4" aria-hidden />
+            My schedules
+          </button>
+        )}
         {stale && (
           <p role="status" className="text-[13px] text-ember">
             The size or limit changed. Rebuild to update this plan.
@@ -188,13 +201,33 @@ export function UnwindPlanner({ mint, symbol, liquidityUsd, sizeUsd, limitPct, a
               <Download className="h-4 w-4" aria-hidden />
               Download CSV
             </Button>
+            {canSchedule && plan.chunks.length >= 2 && (
+              <Button variant="secondary" disabled={stale} onClick={() => setScheduling('new')}>
+                <CalendarClock className="h-4 w-4" aria-hidden />
+                Schedule this plan
+              </Button>
+            )}
           </div>
+          {canSchedule ? (
+            <p className="mt-3 text-[12.5px] leading-relaxed text-subtle">
+              Scheduling signs one deposit and lets Jupiter sell each round for you. Your tokens sit in a vault that Jupiter manages until then.{' '}
+              <button type="button" onClick={() => setScheduling('mine')} className="inline-flex min-h-[44px] items-center text-violet-soft underline underline-offset-4 hover:text-ink">
+                See my schedules
+              </button>
+            </p>
+          ) : (
+            <p className="mt-3 text-[12.5px] leading-relaxed text-subtle">Scheduling works for tokens, not SOL. Sell SOL one step at a time above.</p>
+          )}
 
           <p className="mt-5 text-[12.5px] leading-relaxed text-subtle">
             Assumes pool depth recovers between sales and prices hold, before fees. Realizable never holds funds or keys. Each sale is a separate swap
             on Solana mainnet that you review and sign in your own wallet, so come back for each step.
           </p>
         </div>
+      )}
+
+      {scheduling && (
+        <ScheduleSheet open onClose={() => setScheduling(null)} mint={mint} symbol={symbol} plan={plan ?? null} priceUsd={priceUsd} analyzed={analyzed} initialTab={scheduling} />
       )}
 
       {selling && (

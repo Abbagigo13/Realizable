@@ -5,6 +5,7 @@ import { AlertsFeed } from '@/components/app/AlertsFeed'
 import { HeroValue } from '@/components/app/HeroValue'
 import { Holdings } from '@/components/app/Holdings'
 import { LiveBar } from '@/components/app/LiveBar'
+import { ShareMenu } from '@/components/app/ShareMenu'
 import { StickySummary } from '@/components/app/StickySummary'
 import { PortfolioSkeleton } from '@/components/app/PortfolioSkeleton'
 import { StateCard } from '@/components/app/StateCard'
@@ -16,6 +17,7 @@ import { formatUsd } from '@/lib/format'
 import { usePortfolio } from '@/hooks/usePortfolio'
 import { applyTicks, streamMint, watchList } from '@/lib/live'
 import { setLastAddress } from '@/lib/lastAddress'
+import { walletCard, walletSummary } from '@/lib/shareCard'
 import { isSolanaAddress, shortAddress } from '@/lib/solana'
 
 const ATTRIBUTION = (
@@ -89,6 +91,7 @@ function Results({ portfolio, address }: { portfolio: Portfolio; address: string
           <div ref={heroRef}>
             <HeroValue portfolio={view} live={watching && live.status === 'live'} />
           </div>
+          <ShareMenu path={`/app/wallet/${address}`} summary={walletSummary(view)} fileName={`realizable-${address.slice(0, 6)}`} card={() => walletCard(view)} />
           {watching && <AlertsFeed alerts={live.alerts} live={live.status === 'live'} onClear={live.clearAlerts} />}
         </div>
         <section aria-label="Holdings" className="min-w-0">

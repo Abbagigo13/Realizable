@@ -41,6 +41,13 @@ How to add to Realizable without breaking its rules. Read [architecture.md](./ar
 3. Handle a missing or empty answer without throwing, unless the feature cannot work without it.
 4. Add it to the upstream table in [api.md](./api.md) and the API section on the landing page.
 
+### Add a check to the swap safety review
+
+1. Add the check in `src/lib/txVerify.ts` with an id, a status (`pass`, `warn` or `fail`) and plain wording.
+2. Make failures mean "do not sign". Use `warn` only when a person can reasonably decide.
+3. Add a fixture or a hand built transaction in `tests/txverify.test.ts` that triggers it, and one that must not.
+4. Update the table in [security.md](./security.md).
+
 ### Add a page
 
 1. Create it in `src/pages/` and add the route in `src/App.tsx`.

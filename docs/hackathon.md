@@ -51,16 +51,20 @@ The Builder Kit's reference builds cover a wallet view, a market agent, a decisi
 | Tokenized stock category and coin platforms | Stock tags, live example card |
 | Token OHLCV | Chart fallback |
 | WebSocket token price and liquidity | Live watch |
+| Pool search by name | Token search before buying |
+| Wallet balances for several addresses | Treasury mode |
+| Real world asset list, per company token lists and aggregate tokenized price | Same stock, other issuers |
 
 ## Demo script (about 3 minutes)
 
 1. **Hook.** On the landing page, point at the live example cards: the real wallet value versus its realizable value, and the tokenized stock card.
 2. **Paste an address.** Open a real wallet. Show the headline gap, then sort by Gap and open the worst offender.
-3. **Size it.** On the token page, drag the slider. Show impact and proceeds changing, and the safe size at the limit.
+3. **Size it.** On the token page, drag the slider. Show impact and proceeds changing, and the safe size at the limit. Press "Get quotes" and show real Jupiter quotes landing on the curve, and say where the model is off.
 4. **Plan it.** Build the unwind plan for a large position. Show the hourly schedule and export the CSV.
-5. **Sell (optional, tiny amount).** Open the sell sheet, connect a wallet, show the quote next to our estimate, then stop before signing unless you are using a small test amount you control.
-6. **Watch.** Back on the wallet page, press Watch live and show values updating and the alerts panel.
-7. **Close.** Show the docs pages and the honest limits, and say what is next.
+5. **Tokenized stock.** Open the stock card from the landing page and show the same company's tokens from different issuers, with their very different exit depth.
+6. **Sell (optional, tiny amount).** Point at the safety checks first. Open the sell sheet, connect a wallet, show the quote next to our estimate, then stop before signing unless you are using a small test amount you control.
+7. **Watch.** Back on the wallet page, press Watch live and show values updating and the alerts panel.
+8. **Close.** Show the docs pages and the honest limits, and say what is next.
 
 Keep any real wallet you show to public data or your own.
 
@@ -82,11 +86,12 @@ Keep any real wallet you show to public data or your own.
 - The wash volume flag is a heuristic.
 - Only the 100 largest holdings are analyzed, and the 10 largest get the deeper checks.
 - The server keeps its cache in memory and runs as a single instance.
-- The sell flow has not been audited and is mainnet only.
+- The scheduled sale was tested against Jupiter's real services with an empty wallet, but never with funds. The sell flow has not been audited and is mainnet only. The browser reads the transaction and blocks obvious theft patterns, but it cannot see inside the swap programs.
+- Coingecko does not provide a stock's exchange price, so tokenized stocks are compared with each other and with Coingecko's aggregate tokenized price, not with the stock market.
 
 ## What is next
 
-- Check a swap's transaction contents in the browser before asking the wallet to sign.
-- Sell a whole plan with one approval where the wallet allows it, and remind users when each step is due.
+- Run a full schedule and cancellation with real funds, and add scheduling for SOL.
+- Alerts that reach you when the tab is closed.
 - Cover more of the long tail: tokens still on bonding curves, and tokenized ETFs and commodities.
 - Track realized versus estimated proceeds, to improve the model with real results.

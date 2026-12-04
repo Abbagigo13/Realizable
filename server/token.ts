@@ -1,4 +1,5 @@
 import { cg, num } from './coingecko'
+import { getStockCoinIds } from './stocks'
 import {
   DEFAULT_LIMIT_PCT,
   impactPct,
@@ -42,7 +43,7 @@ export interface PoolSummary {
 }
 
 interface InfoResponse {
-  data?: { attributes?: { name?: string; symbol?: string; decimals?: number; image_url?: string | null } }
+  data?: { attributes?: { name?: string; symbol?: string; decimals?: number; image_url?: string | null; coingecko_coin_id?: string | null } }
 }
 
 interface TokenDataResponse {
@@ -54,6 +55,9 @@ export interface TokenDepth {
   name: string | null
   symbol: string | null
   decimals: number | null
+  /** Coingecko's id for this token, when it has one. */
+  coinId: string | null
+  tokenizedStock: boolean
   imageUrl: string | null
   pools: PoolSummary[]
   /** Value of this token sitting in all of its pools, one side only. What a sale pushes against. */
@@ -87,6 +91,7 @@ export async function getTokenDepth(mint: string): Promise<TokenDepth> {
     cg<TokenDataResponse>(`/onchain/networks/solana/tokens/${mint}`, POOLS_TTL).catch(() => null),
   ])
   const info = infoResponse?.data?.attributes
+  const stockIds = await getStockCoinIds().catch(() => new Set<string>())
   const image = info?.image_url && !info.image_url.includes('missing') ? info.image_url : null
 
   const stats: Array<{ summary: PoolSummary; stats: PoolStats }> = []
@@ -137,6 +142,8 @@ export async function getTokenDepth(mint: string): Promise<TokenDepth> {
     name: info?.name ?? null,
     symbol: info?.symbol ?? null,
     decimals: typeof info?.decimals === 'number' ? info.decimals : null,
+    coinId: info?.coingecko_coin_id ?? null,
+    tokenizedStock: info?.coingecko_coin_id ? stockIds.has(info.coingecko_coin_id) : false,
     imageUrl: image,
     pools: stats.map((s) => s.summary),
     totalLiquidityUsd: tokenSide ?? poolsTvl / 2,

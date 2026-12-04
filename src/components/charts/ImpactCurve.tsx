@@ -1,6 +1,7 @@
 import { impactPct } from '@/lib/impact'
 import { formatCompact } from '@/lib/format'
 import { useElementWidth } from '@/hooks/useElementWidth'
+import type { QuotePoint } from '@/lib/quotes'
 
 interface Props {
   liquidityUsd: number
@@ -9,6 +10,8 @@ interface Props {
   sizeUsd: number
   limitPct: number
   safeUsd: number
+  /** Real route quotes to draw over the estimate. */
+  quotes?: QuotePoint[]
   className?: string
 }
 
@@ -16,7 +19,7 @@ const M = { top: 16, right: 14, bottom: 34, left: 42 }
 const Y_MAX = 60
 const POINTS = 90
 
-export function ImpactCurve({ liquidityUsd, minUsd, maxUsd, sizeUsd, limitPct, safeUsd, className }: Props) {
+export function ImpactCurve({ liquidityUsd, minUsd, maxUsd, sizeUsd, limitPct, safeUsd, quotes, className }: Props) {
   const { ref, width: W } = useElementWidth<HTMLDivElement>()
   const H = W < 480 ? 220 : 280
   const logMin = Math.log10(minUsd)
@@ -48,7 +51,7 @@ export function ImpactCurve({ liquidityUsd, minUsd, maxUsd, sizeUsd, limitPct, s
       viewBox={`0 0 ${W} ${H}`}
       className={className}
       role="img"
-      aria-label={`Price impact by sale size. A sale of ${formatCompact(sizeUsd)} dollars has an estimated impact of ${impactPct(sizeUsd, liquidityUsd).toFixed(1)} percent. Staying under ${limitPct} percent means selling at most ${formatCompact(safeUsd)} dollars.`}
+      aria-label={`Price impact by sale size. A sale of ${formatCompact(sizeUsd)} dollars has an estimated impact of ${impactPct(sizeUsd, liquidityUsd).toFixed(1)} percent. Staying under ${limitPct} percent means selling at most ${formatCompact(safeUsd)} dollars.${quotes && quotes.length > 0 ? ` ${quotes.length} real route quotes are drawn as diamonds.` : ''}`}
     >
       {[0, 10, 20, 30, 40, 50, 60].map((pct) => (
         <g key={pct}>
@@ -83,6 +86,23 @@ export function ImpactCurve({ liquidityUsd, minUsd, maxUsd, sizeUsd, limitPct, s
       {/* Current size */}
       <line x1={markerX} x2={markerX} y1={M.top} y2={H - M.bottom} stroke="rgba(244,242,248,0.35)" strokeDasharray="2 4" />
       <circle cx={markerX} cy={markerY} r="5.5" fill="#0A0A0F" stroke="#F4F2F8" strokeWidth="2" />
+      {quotes?.map((quote) => (
+        <g key={quote.sizeUsd}>
+          <line x1={x(quote.sizeUsd)} x2={x(quote.sizeUsd)} y1={y(impactPct(quote.sizeUsd, liquidityUsd))} y2={y(quote.impactPct)} stroke="#F4F2F8" strokeOpacity="0.35" strokeDasharray="2 3" />
+          <rect
+            x={x(quote.sizeUsd) - 4.5}
+            y={y(quote.impactPct) - 4.5}
+            width="9"
+            height="9"
+            transform={`rotate(45 ${x(quote.sizeUsd)} ${y(quote.impactPct)})`}
+            fill="#0A0A0F"
+            stroke="#F4F2F8"
+            strokeWidth="1.8"
+          >
+            <title>{`Jupiter quote: selling ${formatCompact(quote.sizeUsd)} dollars has ${quote.impactPct.toFixed(1)} percent impact`}</title>
+          </rect>
+        </g>
+      ))}
     </svg>
     </div>
   )

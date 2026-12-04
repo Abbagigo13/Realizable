@@ -71,6 +71,7 @@ Query: `sizeUsd` (optional, positive), `limitPct` (optional, 0 to 50, default 2)
 | Field | Notes |
 | --- | --- |
 | `mint`, `name`, `symbol`, `decimals`, `imageUrl` | Token details. |
+| `coinId`, `tokenizedStock` | Coingecko's id for the token, and whether it is a tokenized stock. |
 | `pools` | Array of `{ address, name, dex, liquidityUsd, volume24hUsd, uniqueTraders24h, washVolumeSuspected }`. `liquidityUsd` is the pool's total size, both sides. |
 | `totalLiquidityUsd` | Token-side depth across all pools. This is what a sale pushes against. |
 | `poolsTvlUsd` | Combined size of the listed pools, both sides. |
@@ -136,7 +137,8 @@ Query: `mint`, `taker` (the wallet that will sign), `sizeUsd` (positive, up to 1
 | `transaction` | Base64, unsigned. |
 | `requestId` | Pass this to `/swap/execute`. |
 | `router`, `transactionVersion` | Which router won the quote, and the transaction format. |
-| `inputAmount`, `outputUsdc` | Tokens sold and USDC quoted. |
+| `inputAmount`, `inputRaw`, `outputUsdc` | Tokens sold (decimal and in smallest units) and USDC quoted. |
+| `signatureFeePayer` | Who pays the network fee when it is not the wallet. Used by the safety checks. |
 | `priceImpactPct`, `slippageBps`, `feeBps` | From Jupiter. Can be `null`. |
 | `estimate` | Our own `{ impactPct, receiveUsd }` for the same sale. |
 | `fetchedAt` | Millisecond time. Quotes go stale quickly, so the app treats them as good for about 30 seconds. |
@@ -149,9 +151,57 @@ Body: `{ "signedTransaction": "<base64>", "requestId": "<from order>" }`.
 
 Returns `{ status: "Success" | "Failed", signature, code, error, receivedUsdc }`. Swap routes are limited to 20 requests a minute per client.
 
+## `GET /api/quote`
+
+A quote only: what a real swap of a token to USDC would give at one size. No wallet is involved and nothing is built to sign.
+
+Query: `mint`, `sizeUsd` (positive).
+
+Returns `{ mint, sizeUsd, outputUsdc, priceImpactPct, router, feeBps, fetchedAt }`. `priceImpactPct` is positive and can be `null`. Calls are queued with a gap between them to stay under Jupiter's rate limit (about 2 seconds without a key, 1 second with one) and cached for 60 seconds. Limited to 20 requests a minute per client, shared with the swap routes.
+
+## `GET /api/search`
+
+Find Solana tokens by name or symbol.
+
+Query: `q` (2 to 40 characters).
+
+Returns `{ query, results }`, up to 8 tokens most liquid first, each `{ mint, symbol, name, imageUrl, priceUsd, liquidityUsd, volume24hUsd }`. `liquidityUsd` is the token's largest pool, both sides. Results are cached for 60 seconds.
+
+## `GET /api/stock/:mint`
+
+For a tokenized stock, the same company's tokens from other issuers that trade on Solana. Returns `404` when the token is not a tokenized stock or cannot be matched to one.
+
+| Field | Notes |
+| --- | --- |
+| `assetId`, `assetName`, `assetSymbol` | The company, such as Nvidia and NVDA. |
+| `aggregatePriceUsd`, `aggregateChange24hPct` | Coingecko's aggregate tokenized price across all issuers and chains. |
+| `otherChains` | How many other chains the stock's tokens trade on. |
+| `rows` | Per token on Solana, deepest first: `{ mint, symbol, name, issuer, priceUsd, premiumPct, depthUsd, volume24hUsd, safeSizeUsd, current }`. `premiumPct` is the price against the aggregate. |
+
+Coingecko provides the tokenized market only, so there is no comparison with the stock exchange price.
+
 ## `GET /api/example`
 
 The data behind the landing page's live cards: `{ address, wallet, stock, updatedAt }`. `wallet` is a trimmed portfolio for a public address. `stock` is the largest tokenized stock on Solana, with price, chart, depth and safe size. Either can be `null` if its data is unavailable.
+
+## `/api/schedule/*`
+
+Scheduled sales through Jupiter's Trigger V2 DCA orders. The server only forwards a fixed set of calls and never stores the access token, which the browser sends in an `Authorization: Bearer` header.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /schedule/status` | `{ enabled, keyConfigured }` |
+| `POST /schedule/challenge` | Body `{ wallet, type }`. Returns the text to sign (`type: message`) or a transaction that is never sent (`type: transaction`). |
+| `POST /schedule/verify` | Body `{ wallet, type, signature }` or `{ wallet, type, signedTransaction }`. Returns `accessToken`, `refreshToken`, `expiresAt`. |
+| `POST /schedule/refresh` | Body `{ refreshToken }`. Rotates both tokens. |
+| `GET /schedule/vault` | Your vault, registered on first use. |
+| `POST /schedule/craft` | Body `{ userAddress, mint, totalUsd }`. Returns the unsigned deposit plus `amountRaw`, `decimals` and `priceUsd`. SOL is refused. |
+| `POST /schedule/create` | Body `{ depositRequestId, depositSignedTx, userPubkey, inputMint, inputAmount, orderCount, intervalSeconds, floorUsd }`. With `floorUsd` the order only sells while the token's price is at or above it. |
+| `GET /schedule/orders?state=active|past` | Your schedules with rounds sold, next sale and state. |
+| `POST /schedule/cancel/:id` | Starts a cancellation and returns an unsigned withdrawal. Calling it again is safe. |
+| `POST /schedule/confirm-cancel/:id` | Body `{ signedTransaction, cancelRequestId }`. |
+
+Errors use the same shape as the other routes. A `401` means sign in again, and Jupiter's own validation messages (for example the minimum round size) are passed on.
 
 ## Upstream calls
 
@@ -167,3 +217,4 @@ The data behind the landing page's live cards: `{ address, wallet, stock, update
 | Coingecko | `/coins/markets?category=tokenized-stock`, `/coins/{id}` | Tokenized stocks |
 | Coingecko | `wss://stream.coingecko.com/v1` (OnchainSimpleTokenPrice) | Live watch |
 | Jupiter | `/swap/v2/order`, `/swap/v2/execute` | Swaps |
+| Jupiter | `/trigger/v2/auth/*`, `/vault`, `/deposit/craft`, `/orders/dca`, `/orders/history/dca`, `/orders/dca/cancel`, `/orders/dca/confirm-cancel` | Scheduled sales |

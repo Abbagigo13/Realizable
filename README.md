@@ -29,7 +29,13 @@ Realizable answers those questions with numbers, and says plainly when a number 
 - **Charts.** A 7 day trend and 24 hour change on your largest holdings.
 - **Token page.** Pools, holder concentration, a size slider and a live price impact curve.
 - **Unwind planner.** Splits a big position into hourly sales to USDC, each under your limit and a share of recent volume. Exports to CSV.
-- **Sell to USDC.** Connect your own Solana wallet, review a quote next to our estimate, and sign in the wallet. Realizable never holds funds or keys.
+- **Real quote check.** One click asks Jupiter what four different sale sizes would really cost and draws them over our curve, so you can see where the model is right and where it is not.
+- **Check a token before buying.** Search by name or address and see how much of it you could sell, plus what getting in and out would cost.
+- **Same stock, other issuers.** For a tokenized stock, compare every issuer's token on Solana by price against the aggregate and by how much you could sell.
+- **Share a result.** Download an image card, copy a link, or copy a plain summary.
+- **Sell to USDC.** Connect your own Solana wallet, review a quote next to our estimate, and sign in the wallet. Before the wallet opens, the app reads the transaction and refuses it if it would approve spenders, move more SOL than needed, or send your tokens elsewhere. Realizable never holds funds or keys.
+- **Treasury mode.** Combine up to five wallets. A token held in several of them is one position, so realizable value is worked out on the combined size. Export a CSV or print a report. Saved in your browser as public addresses.
+- **Scheduled sales.** Turn an unwind plan into one deposit and let Jupiter sell each round for you. Your tokens sit in a Jupiter-managed vault until then, you can set a price floor, and you can cancel to get the rest back. See the limits below.
 - **Live watch.** Opt-in stream of prices and pool liquidity for your largest tokens, with an alert if liquidity falls.
 - **Built for phones too.** A bottom tab bar, card layouts and a compact summary bar.
 
@@ -40,11 +46,15 @@ Everything is read only until you press sell. All figures are estimates from poo
 1. **Start on the landing page.** Scroll to "Real data, right now" for two live cards: a public wallet and a tokenized stock, with charts.
 2. **Analyze an address.** Paste a Solana address into the box (or open `/app`). Try your own, or the address on the live wallet card.
 3. **Read the headline.** The big number is realizable value. Below it are paper value and the gap. Sort the holdings by Gap to find the worst offenders.
-4. **Open a token.** Click any symbol. Drag the size slider and watch the price impact and proceeds change. Change the limit from 1% to 10% to see the safe size move.
-5. **Plan an exit.** On the token page, build an unwind plan for a large size. Copy it or download the CSV.
-6. **Watch live.** Back on the wallet page, press "Watch live". Values update, and a liquidity drop raises an alert. It stops after 10 minutes to save API credits.
-7. **Try the sell flow (real money).** Each plan step has "Sell this for USDC". It needs a Solana wallet extension and runs on mainnet, so use a very small amount on a wallet you control, and read [docs/security.md](docs/security.md) first.
-8. **Read the docs.** The in-app documentation lives at `/docs`, and the landing page has the API reference and FAQ.
+4. **Open a token.** Click any symbol. Drag the size slider and watch the price impact and proceeds change. Change the limit from 1% to 10% to see the safe size move. Press "Get quotes" to compare our curve with real Jupiter quotes.
+   Or start from `/app`, switch to "A token", and search by name before you buy.
+5. **Compare issuers.** Open a tokenized stock (the NVIDIA xStock card on the landing page links to one) to see the same company's tokens from other issuers. Use "Share this result" to make an image.
+6. **Plan an exit.** On the token page, build an unwind plan for a large size. Copy it or download the CSV.
+7. **Combine wallets.** Open `/app/treasury`, add two or three addresses (the same token in two of them shows the combined effect), then download the CSV or print the report.
+8. **Watch live.** Back on the wallet page, press "Watch live". Values update, and a liquidity drop raises an alert. It stops after 10 minutes to save API credits.
+9. **Try the sell flow (real money).** Each plan step has "Sell this for USDC". It needs a Solana wallet extension and runs on mainnet, so use a very small amount on a wallet you control, and read [docs/security.md](docs/security.md) first. The sheet shows the safety checks before you can sign.
+10. **Schedule a sale (real money).** After building a plan, "Schedule this plan" signs one deposit into a Jupiter-managed vault. Use a very small amount first. "My schedules" lists and cancels them.
+11. **Read the docs.** The in-app documentation lives at `/docs`, and the landing page has the API reference and FAQ.
 
 ## Quick start
 
@@ -64,7 +74,7 @@ Full steps, including deployment, are in [docs/setup.md](docs/setup.md).
 | Name | Required | Purpose |
 | --- | --- | --- |
 | `COINGECKO_API_KEY` | Yes | Coingecko API key. Read by the server only. Never prefix with `VITE_`. |
-| `JUPITER_API_KEY` | No | Raises Jupiter swap limits. Server only. |
+| `JUPITER_API_KEY` | No | Raises Jupiter swap and scheduling limits. Server only. |
 | `PORT` | No | API server port. Defaults to 3001. |
 
 ### Scripts
@@ -107,3 +117,4 @@ Full steps, including deployment, are in [docs/setup.md](docs/setup.md).
 - The wash volume flag is a heuristic, not proof.
 - Only the 100 largest holdings of an address are analyzed. Holder, trading and chart checks cover the 10 largest.
 - The sell flow moves real funds on Solana mainnet and has not been independently audited. Test with small amounts.
+- Scheduled sales put your tokens in a vault that Jupiter manages, and Jupiter's keeper chooses slippage for every round. The scheduling calls and deposit checks were tested against Jupiter with an empty wallet, but a full schedule and cancellation have not been run with real funds. Scheduling works for tokens, not SOL.
