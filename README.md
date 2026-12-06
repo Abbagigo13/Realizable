@@ -111,6 +111,7 @@ Full steps are in [docs/setup.md](docs/setup.md). To put it online, see [docs/de
 | [docs/feature_development.md](docs/feature_development.md) | How to add features safely |
 | [docs/agents.md](docs/agents.md) | Rules for AI agents and new contributors |
 | [docs/hackathon.md](docs/hackathon.md) | The event, our track, demo script and checklist |
+| [docs/demo-script.md](docs/demo-script.md) | A timed 2 to 3 minute video script, with a pre-recording checklist |
 | [docs/frontend-plan.md](docs/frontend-plan.md) | The original design plan |
 
 ## Limits you should know
